@@ -1,14 +1,18 @@
-    // ==UserScript==
-    // @name         Steam License Remover
-    // @namespace
-    // @version      2.0
-    // @description  Remove any "Free" games from your Steam Library by removing the game's license from your account.  
-    // @author       IroN404
-    // @fork_comission  Beardox
-    // @match        https://store.steampowered.com/account/licenses/
-
-
 let removedCount = 0;
+
+const startDate = new Date('2023-11-01'); // The starting date
+const endDate = new Date('2023-11-15'); // The end date
+
+function getFilteredRows() {
+    const rows = document.querySelectorAll('table tbody tr[data-panel]:not(:first-child)');
+    return Array.from(rows).filter(row => {
+        const dateCell = row.querySelector('td:nth-child(1)');
+        if (!dateCell) return false;
+        const rawDate = dateCell.textContent.trim();
+        const rowDate = new Date(rawDate.replace(',', ''));
+        return rowDate >= startDate && rowDate <= endDate;
+    });
+}
 
 async function removeGame(id) {
     console.log(`Removing game with ID ${id}...`);
@@ -16,11 +20,10 @@ async function removeGame(id) {
         const response = await fetch('https://store.steampowered.com/account/removelicense', {
             method: 'POST',
             headers: {
-                'Content-Type': 'application/x-www-form-urlencoded' // Alterado o Content-Type
+                'Content-Type': 'application/x-www-form-urlencoded'
             },
-            body: `sessionid=${encodeURIComponent(g_sessionID)}&packageid=${encodeURIComponent(id)}` // Corrigido o objeto body
+            body: `sessionid=${encodeURIComponent(g_sessionID)}&packageid=${encodeURIComponent(id)}`
         });
-
         if (response.ok) {
             const data = await response.json();
             if (data.success) {
@@ -42,15 +45,18 @@ function extractIdFromLink(link) {
     return match ? match[1] : null;
 }
 
-function countRemovableGames() {
-    const removeLinks = document.querySelectorAll('a[href^="javascript:RemoveFreeLicense"]');
-    const totalGames = removeLinks.length;
-    console.log(`Total removable games: ${totalGames}`);
-    return totalGames;
+function countRemovableGames(filteredRows) {
+    const removeLinks = filteredRows.flatMap(row =>
+        Array.from(row.querySelectorAll('a[href^="javascript:RemoveFreeLicense"]'))
+    );
+    console.log(`Total removable games: ${removeLinks.length}`);
+    return removeLinks.length;
 }
 
 async function removeGames() {
-    const totalGames = countRemovableGames();
+    const filteredRows = getFilteredRows();
+    const totalGames = countRemovableGames(filteredRows);
+
     const intervalID = setInterval(() => {
         console.log(`Games removed: ${removedCount} of ${totalGames}`);
         if (removedCount >= totalGames) {
@@ -58,12 +64,15 @@ async function removeGames() {
         }
     }, 1000);
 
-    const removeLinks = document.querySelectorAll('a[href^="javascript:RemoveFreeLicense"]');
+    const removeLinks = filteredRows.flatMap(row =>
+        Array.from(row.querySelectorAll('a[href^="javascript:RemoveFreeLicense"]'))
+    );
+
     for (const link of removeLinks) {
         const id = extractIdFromLink(link.href);
         if (id) {
             await removeGame(id);
-            await new Promise(resolve => setTimeout(resolve, 2000)); // Aguarda 2 segundos antes de processar o próximo link
+            await new Promise(resolve => setTimeout(resolve, 2000));
         } else {
             console.log(`Failed to extract ID from link: ${link.href}`);
         }
@@ -72,5 +81,5 @@ async function removeGames() {
     console.log(`All games removed. Total games removed: ${removedCount}`);
 }
 
-removeGames();
-
+// You will then want to call the following function:
+//removeGames();
